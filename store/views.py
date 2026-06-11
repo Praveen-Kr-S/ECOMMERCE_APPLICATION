@@ -7,6 +7,10 @@ from django.contrib.auth import logout
 import razorpay
 from django.contrib.auth.decorators import login_required
 
+RAZORPAY_KEY_ID = "rzp_test_SxZUjd83SSYqnS"
+
+RAZORPAY_KEY_SECRET = "kyAUrQ7dOrUlI5Vvmf4ROpCN"
+
 def home(request):
     products = Product.objects.all()
     return render(request,'home.html',{'products':products})
@@ -68,3 +72,53 @@ def cart(request):
         total += product.price
     return render(request,'cart.html',{'products':products,'total':total})
 
+
+
+@login_required
+def orders(request):
+    user_orders = Order.objects.filter(user=request.user).order_by('-id')
+
+    return render(request,'orders.html',{'orders':user_orders})
+
+
+def add_to_cart(request,id):
+
+    cart = request.session.get('cart',[])
+
+    if id not in cart:
+        cart.append(id)
+    request.session['cart'] = cart
+
+    return redirect('cart')
+
+
+def remove_cart(request,id):
+
+    cart = request.session.get('cart',[])
+    if id in cart:
+        cart.remove(id)
+    request.session['cart'] = cart
+    return redirect('cart')
+
+def checkout(request):
+
+    cart = request.session.get('cart', [])
+    products = Product.objects.filter(id__in=cart)
+    total = sum(product.price for product in products)
+
+    client = razorpay.Client(auth=(RAZORPAY_KEY_ID,RAZORPAY_KEY_SECRET))
+
+    payment = client.order.create({
+        "amount": total * 100,
+        "currency": "INR",
+        "payment_capture": 1
+    })
+
+    context = {
+        "products": products,
+        "total": total,
+        "payment": payment,
+        "razorpay_key": RAZORPAY_KEY_ID
+    }
+
+    return render(request,'checkout.html',context)
